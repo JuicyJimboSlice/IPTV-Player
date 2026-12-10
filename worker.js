@@ -4,6 +4,9 @@
 //                or needing a Referer / User-Agent). HLS playlists are rewritten so every
 //                segment also goes through the proxy.
 //                Optional: &r=<referer>  &ua=<user-agent>  &raw=1 (don't rewrite; used for M3U lists)
+//                &c=1 is used when casting: the Chromecast fetches the stream itself, so CORS is allowed
+//  • /sync?k=<key>  saves and loads your favorites / added channels / playlists between devices.
+//                Needs a KV namespace bound to this Worker as SYNC (see README). Optional.
 //  • /ping answers "ok" so you can check the Worker is running
 //
 // Setup: Cloudflare dashboard → Workers & Pages → Create → Worker → Edit code → paste this file → Deploy.
@@ -25,6 +28,7 @@ export default {
       }
 
       if (url.pathname === '/p') return proxy(request, url)
+      if (url.pathname === '/sync') return sync(request, url, env)
 
       // The app and its files, straight from the GitHub repo
       if (request.method === 'GET') {
@@ -49,8 +53,11 @@ export default {
 async function proxy(request, url) {
   // Only the app itself may use the proxy. Media requests from Safari's own player
   // carry no Sec-Fetch-Site, so those are let through; other websites' scripts are refused.
+  const cast = url.searchParams.get('c') === '1'
+  const cors = cast ? { 'Access-Control-Allow-Origin': '*' } : {}
+  if (request.method === 'OPTIONS' && cast) return new Response(null, { status: 204, headers: { ...cors, 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'GET, HEAD' } })
   const site = request.headers.get('Sec-Fetch-Site')
-  if (site === 'cross-site') return new Response('Forbidden', { status: 403 })
+  if (site === 'cross-site' && !cast) return new Response('Forbidden', { status: 403 })
   if (!['GET', 'HEAD'].includes(request.method)) return new Response('Method not allowed', { status: 405 })
 
   const target = url.searchParams.get('u') || ''
@@ -75,7 +82,7 @@ async function proxy(request, url) {
   if (looksPlaylist && upstream.ok && request.method === 'GET') {
     const text = await upstream.text()
     if (text.trimStart().startsWith('#EXTM3U')) {
-      const extra = (referer ? '&r=' + encodeURIComponent(referer) : '') + (ua ? '&ua=' + encodeURIComponent(ua) : '')
+      const extra = (referer ? '&r=' + encodeURIComponent(referer) : '') + (ua ? '&ua=' + encodeURIComponent(ua) : '') + (cast ? '&c=1' : '')
       const wrap = u => {
         try { return '/p?u=' + encodeURIComponent(new URL(u, finalUrl).href) + extra } catch { return u }
       }
@@ -88,6 +95,7 @@ async function proxy(request, url) {
       return new Response(out, { status: 200, headers: {
         'Content-Type': 'application/vnd.apple.mpegurl',
         'Cache-Control': 'no-store',
+        ...cors,
       } })
     }
     return new Response(text, { status: upstream.status, headers: { 'Content-Type': ctype || 'text/plain', 'Cache-Control': 'no-store' } })
@@ -99,5 +107,27 @@ async function proxy(request, url) {
     if (v) out.set(h, v)
   }
   if (raw) out.set('Cache-Control', 'no-store')
+  if (cast) out.set('Access-Control-Allow-Origin', '*')
   return new Response(upstream.body, { status: upstream.status, headers: out })
+}
+
+// Sync storage: one small JSON record per sync code. The key is a SHA-256 hash of the code,
+// so the code itself never reaches Cloudflare.
+async function sync(request, url, env) {
+  if (request.headers.get('Sec-Fetch-Site') === 'cross-site') return new Response('Forbidden', { status: 403 })
+  if (!env.SYNC) return Response.json({ error: 'Add a KV namespace binding named SYNC to this Worker' }, { status: 501 })
+  const k = url.searchParams.get('k') || ''
+  if (!/^[a-f0-9]{64}$/.test(k)) return new Response('Bad key', { status: 400 })
+  if (request.method === 'GET') {
+    const v = await env.SYNC.get('sync:' + k)
+    return new Response(v || 'null', { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
+  }
+  if (request.method === 'PUT') {
+    const body = await request.text()
+    if (body.length > 500000) return new Response('Too large', { status: 413 })
+    try { JSON.parse(body) } catch { return new Response('Bad JSON', { status: 400 }) }
+    await env.SYNC.put('sync:' + k, body)
+    return Response.json({ ok: true })
+  }
+  return new Response('Method not allowed', { status: 405 })
 }

@@ -7,7 +7,13 @@ The app is one `index.html`. A Cloudflare Worker serves it straight from this re
 ## Features
 - **Home Screen app**: in Safari, tap Share → Add to Home Screen. It opens full screen with its own icon.
 - **Browse** about 10,000 channels by country and category, or search by name. The country filter starts on your own country.
-- **★ Favorites** and **Recent** tabs, saved on your device.
+- **★ Favorites** and **Recent** tabs.
+- **🏈 US & CA Sports**: one list of every US and Canadian sports channel, with working channels first.
+- **📍 Local**: channels that broadcast to one area, picked by state or province.
+- **✓ Check channels**: tests every channel in the list you're looking at, marks the dead ones and moves working ones to the top. Tap again to stop.
+- **Sync between devices** (optional): favorites, channels you added and your playlists stay the same on every device. See setup step 6.
+- **Continue watching**: when the app opens, it offers to play the last channel you watched. You can turn this off in Settings.
+- **Cast to TV**: a Chromecast button in Chrome on Android or a computer. On iPhone, use AirPlay.
 - **Smart playback**: each channel tries every known source, first directly and then through your Worker, and remembers which one worked. Channels that failed are marked "didn't play" for 3 days, and you can hide them in ⚙︎ Settings.
 - **Try another source**, **Retry**, **Open in VLC** and **Copy link** on the player.
 - **Prev / Next** to flip channels in the current list. Arrow keys work on a computer, and the lock screen's skip buttons work on iPhone.
@@ -24,6 +30,9 @@ The app is one `index.html`. A Cloudflare Worker serves it straight from this re
 3. Click **Edit code**, replace the code with the contents of `worker.js`, and deploy again.
 4. Open the Worker's address (for example `https://iptv.<you>.workers.dev`) in Safari, then Share → Add to Home Screen.
 5. Optional: in ⚙︎ Settings tap **Test Worker** to check it's running.
+6. Optional, for **Sync between devices**: in Cloudflare, open your Worker → **Settings → Bindings → Add binding → KV namespace**. Set the variable name to `SYNC`, create a new namespace (any name, like `iptv-sync`), and deploy. Then in the app's ⚙︎ Settings tap **Create a code**, and enter that code on your other devices with **Use this code**.
+
+When `worker.js` changes, paste the new version into Cloudflare again. The app itself (`index.html`) updates on its own.
 
 Use the Worker address, not a GitHub Pages copy, because the stream proxy only works for the page the Worker serves.
 

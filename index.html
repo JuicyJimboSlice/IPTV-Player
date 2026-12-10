@@ -78,6 +78,9 @@
   .loading{display:flex;gap:10px;align-items:center;justify-content:center;color:var(--muted);padding:30px}
   .spin{width:18px;height:18px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:sp 1s linear infinite}
   @keyframes sp{to{transform:rotate(360deg)}}
+  .pbar2{flex:1;height:6px;background:#0c0e12;border-radius:99px;overflow:hidden;min-width:80px}
+  .pbar2 > i{display:block;height:100%;background:var(--accent);width:0;transition:width .3s}
+  #resume{display:flex;align-items:center;gap:10px;justify-content:space-between}
   #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#222838;color:var(--text);padding:10px 16px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90vw;z-index:9}
   #toast.show{opacity:1}
 </style>
@@ -110,6 +113,16 @@
     </div>
     <div id="customList" style="margin-top:8px"></div>
 
+    <h2 style="margin-top:20px">Sync between devices</h2>
+    <p class="note" style="margin-top:0">Keeps favorites, channels you added and your playlists the same on every device. Create a code here, then enter the same code on your other devices.</p>
+    <div class="row"><input type="text" id="syncCode" placeholder="Sync code" autocapitalize="characters" autocorrect="off" spellcheck="false"></div>
+    <div class="row" style="margin-top:8px">
+      <button id="syncNew">Create a code</button>
+      <button class="ghost" id="syncJoin">Use this code</button>
+      <button class="ghost" id="syncOff">Turn off</button>
+    </div>
+    <p class="note" id="syncNote"></p>
+
     <h2 style="margin-top:20px">Settings</h2>
     <label class="f note" for="lists">My playlists — M3U links, one per line</label>
     <textarea id="lists" placeholder="https://example.com/playlist.m3u"></textarea>
@@ -117,6 +130,7 @@
       <button id="saveLists">Save &amp; load playlists</button>
     </div>
     <label class="chk"><input type="checkbox" id="optProxy"> Always play through my Worker (try if many channels fail)</label>
+    <label class="chk"><input type="checkbox" id="optResume"> Offer to continue the last channel when the app opens</label>
     <label class="chk"><input type="checkbox" id="optHideDead"> Hide channels that didn't play recently</label>
     <div class="row" style="margin-top:8px">
       <button class="ghost" id="btnRefresh">Refresh channel list</button>
@@ -145,10 +159,16 @@
         <button class="ghost" id="bAlt">Try another source</button>
         <button class="ghost" id="bRetry">Retry</button>
         <button class="ghost" id="bVlc">Open in VLC</button>
+        <button class="ghost hidden" id="bCast">Cast to TV</button>
         <button class="ghost" id="bCopy">Copy link</button>
         <button class="ghost" id="bClose">✕</button>
       </div>
     </div>
+  </section>
+
+  <section class="card hidden" id="resume">
+    <div style="min-width:0"><div class="note">Continue watching</div><div style="font-weight:700;word-break:break-word" id="resumeName"></div></div>
+    <div class="row" style="flex-wrap:nowrap"><button id="resumeGo">▶ Play</button><button class="icon" id="resumeX" aria-label="Dismiss">✕</button></div>
   </section>
 
   <!-- Browse -->
@@ -156,6 +176,8 @@
     <button data-tab="all" class="on">All</button>
     <button data-tab="fav">★ Favorites</button>
     <button data-tab="recent">Recent</button>
+    <button data-tab="sports">🏈 US &amp; CA Sports</button>
+    <button data-tab="local">📍 Local</button>
     <button data-tab="mine" class="hidden">My channels</button>
   </div>
   <div class="row">
@@ -164,6 +186,12 @@
   <div class="row" style="margin-top:8px">
     <select id="country"><option value="all">All countries</option></select>
     <select id="cat"><option value="all">All categories</option></select>
+    <select id="area" class="hidden"><option value="all">All local channels</option></select>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button class="ghost" id="btnCheck" style="padding:7px 12px;font-size:13px">✓ Check channels</button>
+    <div class="pbar2 hidden" id="checkBar"><i id="checkFill"></i></div>
+    <span class="note" id="checkTxt"></span>
   </div>
   <div id="list"><div class="loading"><div class="spin"></div><span id="loadMsg">Loading channels…</span></div></div>
   <div id="more"></div>
@@ -173,10 +201,14 @@
 
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
 <script>
+window.__onGCastApiAvailable = ok => { window.__castOk = ok; if (ok && window.initCast) window.initCast() }
+</script>
+<script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1" async></script>
+<script>
 // ---------- Auto-update ----------
 // Bump APP_VERSION with every release. On open (and when returning to the tab) the app
 // fetches a fresh copy of itself, and reloads if the version changed.
-const APP_VERSION = '2'
+const APP_VERSION = '3'
 async function checkForUpdate(){
   try {
     const res = await fetch(location.pathname, { cache: 'reload' })
@@ -201,7 +233,7 @@ const enc = encodeURIComponent
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2400) }
 const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem('iptv_' + k)); return v ?? d } catch { return d } }
-const save = (k, v) => { try { localStorage.setItem('iptv_' + k, JSON.stringify(v)) } catch {} }
+const save = (k, v) => { try { localStorage.setItem('iptv_' + k, JSON.stringify(v)) } catch {} ; if (['favs', 'custom', 'settings'].includes(k) && window.scheduleSync) scheduleSync() }
 function hash(s){ let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36) }
 const initials = n => (String(n).match(/[A-Za-z0-9]/g) || ['?']).slice(0, 3).join('').toUpperCase()
 
@@ -222,13 +254,16 @@ async function kvGet(k){ try { const db = await idb(); return await new Promise(
 async function kvSet(k, v){ try { const db = await idb(); await new Promise(res => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = res; tx.onerror = res }) } catch {} }
 
 // ---------- State ----------
-const settings = Object.assign({ country: null, cat: 'all', forceProxy: false, hideDead: false, lists: [] }, load('settings', {}))
+const settings = Object.assign({ country: null, cat: 'all', area: 'all', forceProxy: false, hideDead: false, resume: true, lists: [] }, load('settings', {}))
 let favs = new Set(load('favs', []))
 let recent = load('recent', [])
 let fails = load('fails', {})      // channel id -> time it last failed
 let best = load('best', {})        // channel id -> {i: stream index, p: proxied}
 const DEAD_FOR = 3 * 864e5         // a failed channel is marked for 3 days
 const isDead = id => fails[id] && Date.now() - fails[id] < DEAD_FOR
+let alive = load('alive', {})      // channel id -> time the channel checker found it working
+const isAlive = id => alive[id] && Date.now() - alive[id] < DEAD_FOR
+const works = id => !isDead(id) && (best[id] || isAlive(id))
 
 let DB = null       // { t, items, countries, cats }
 let MINE = []       // channels from the user's own playlists
@@ -251,6 +286,23 @@ async function buildDB(){
   $('#loadMsg') && ($('#loadMsg').textContent = 'Downloading the channel list… the first load takes a moment')
   const [streams, channels, logos, countries, categories] = await Promise.all(
     ['streams.json', 'channels.json', 'logos.json', 'countries.json', 'categories.json'].map(getJSON))
+  // Feeds say where a channel broadcasts; used for the Local view (optional — skipped if unavailable)
+  const [feeds, cities] = await Promise.all(['feeds.json', 'cities.json'].map(n => getJSON(n).catch(() => [])))
+  const feedMap = new Map(), mainFeed = new Map()
+  for (const f of feeds){ feedMap.set(f.channel + '@' + f.id, f); if (f.is_main) mainFeed.set(f.channel, f) }
+  const citySub = new Map(cities.map(c => [c.code, c.subdivision || '']))
+  const localAreas = f => {
+    let a = f && f.broadcast_area; if (!a) return []
+    if (typeof a === 'string') a = a.split(';')
+    const out = []
+    for (const x of a){
+      let code = ''
+      if (x.startsWith('s/')) code = x.slice(2)
+      else if (x.startsWith('ct/')) code = citySub.get(x.slice(3)) || x.slice(3, 5)
+      if (/^(US|CA)(-|$)/.test(code)) out.push(code)
+    }
+    return out
+  }
   const chMap = new Map(channels.map(c => [c.id, c]))
   const groups = new Map()
   for (const s of streams){
@@ -279,6 +331,7 @@ async function buildDB(){
       c: c?.country || '',
       g: c?.categories || [],
       l: logoBest.get(key)?.u || '',
+      loc: [...new Set(ss.flatMap(s => localAreas(feedMap.get(key + '@' + s.feed) || mainFeed.get(key))))],
       s: ss.map(s => ({ u: s.url, r: s.referrer || '', a: s.user_agent || '', q: s.quality || '', lb: s.labels || [], t: s.title || '' })),
     })
   }
@@ -286,6 +339,7 @@ async function buildDB(){
   const used = new Set(items.map(i => i.c))
   const usedCats = new Set(items.flatMap(i => i.g))
   return {
+    v: 2,
     t: Date.now(),
     items,
     countries: countries.filter(c => used.has(c.code)).map(c => ({ code: c.code, name: c.name, flag: c.flag || '' })).sort((a, b) => a.name.localeCompare(b.name)),
@@ -403,7 +457,16 @@ function setupFilters(){
   }
   $('#country').value = countryMap.has(settings.country) || ['all', '-'].includes(settings.country) ? settings.country : 'all'
   $('#cat').value = catMap.has(settings.cat) ? settings.cat : 'all'
+  const ac = {}
+  let nLocal = 0
+  for (const i of DB.items) if (i.loc?.length){ nLocal++; for (const a of i.loc) ac[a] = (ac[a] || 0) + 1 }
+  const aName = a => AREA_NAMES[a] ? AREA_NAMES[a] + (a.startsWith('CA') ? ' 🇨🇦' : '') : a === 'US' ? 'United States (other local)' : a === 'CA' ? 'Canada (other local)' : a
+  $('#area').innerHTML = `<option value="all">All local channels (${nLocal})</option>` +
+    Object.keys(ac).sort((x, y) => aName(x).localeCompare(aName(y))).map(a => `<option value="${a}">${esc(aName(a))} (${ac[a]})</option>`).join('')
+  $('#area').value = ac[settings.area] ? settings.area : 'all'
 }
+const AREA_NAMES = {'US-AL':'Alabama','US-AK':'Alaska','US-AZ':'Arizona','US-AR':'Arkansas','US-CA':'California','US-CO':'Colorado','US-CT':'Connecticut','US-DE':'Delaware','US-DC':'Washington, D.C.','US-FL':'Florida','US-GA':'Georgia','US-HI':'Hawaii','US-ID':'Idaho','US-IL':'Illinois','US-IN':'Indiana','US-IA':'Iowa','US-KS':'Kansas','US-KY':'Kentucky','US-LA':'Louisiana','US-ME':'Maine','US-MD':'Maryland','US-MA':'Massachusetts','US-MI':'Michigan','US-MN':'Minnesota','US-MS':'Mississippi','US-MO':'Missouri','US-MT':'Montana','US-NE':'Nebraska','US-NV':'Nevada','US-NH':'New Hampshire','US-NJ':'New Jersey','US-NM':'New Mexico','US-NY':'New York','US-NC':'North Carolina','US-ND':'North Dakota','US-OH':'Ohio','US-OK':'Oklahoma','US-OR':'Oregon','US-PA':'Pennsylvania','US-RI':'Rhode Island','US-SC':'South Carolina','US-SD':'South Dakota','US-TN':'Tennessee','US-TX':'Texas','US-UT':'Utah','US-VT':'Vermont','US-VA':'Virginia','US-WA':'Washington','US-WV':'West Virginia','US-WI':'Wisconsin','US-WY':'Wyoming','US-PR':'Puerto Rico',
+  'CA-AB':'Alberta','CA-BC':'British Columbia','CA-MB':'Manitoba','CA-NB':'New Brunswick','CA-NL':'Newfoundland and Labrador','CA-NS':'Nova Scotia','CA-NT':'Northwest Territories','CA-NU':'Nunavut','CA-ON':'Ontario','CA-PE':'Prince Edward Island','CA-QC':'Quebec','CA-SK':'Saskatchewan','CA-YT':'Yukon'}
 
 function currentList(){
   const q = $('#q').value.trim().toLowerCase()
@@ -411,16 +474,23 @@ function currentList(){
   if (tab === 'fav') src = [...favs].map(id => byId.get(id)).filter(Boolean)
   else if (tab === 'recent') src = recent.map(id => byId.get(id)).filter(Boolean)
   else if (tab === 'mine') src = MINE
+  else if (tab === 'sports') src = [...(DB?.items || []).filter(i => (i.c === 'US' || i.c === 'CA') && i.g.includes('sports')),
+                                    ...MINE.filter(i => i.g.some(g => /sport/i.test(g)))]
+  else if (tab === 'local'){ const a = $('#area').value; src = (DB?.items || []).filter(i => i.loc?.length && (a === 'all' || i.loc.includes(a))) }
   else src = DB?.items || []
   const filtering = tab === 'all'
+  const browse = ['all', 'sports', 'local'].includes(tab)
   const country = $('#country').value, cat = $('#cat').value
-  return src.filter(i => {
+  const list = src.filter(i => {
     if (filtering && country !== 'all' && (country === '-' ? i.c : i.c !== country)) return false
     if (filtering && cat !== 'all' && !i.g.includes(cat)) return false
     if (q && !i.n.toLowerCase().includes(q)) return false
-    if (settings.hideDead && tab === 'all' && isDead(i.id)) return false
+    if (settings.hideDead && browse && isDead(i.id)) return false
     return true
   })
+  // Working channels first, ones that didn't play last
+  if (browse){ const rank = i => isDead(i.id) ? 2 : works(i.id) ? 0 : 1; list.sort((a, b) => rank(a) - rank(b)) }
+  return list
 }
 
 function itemHTML(i){
@@ -431,7 +501,7 @@ function itemHTML(i){
   const bits = [c ? c.flag + ' ' + c.name : (i.own ? 'Added by you' : i.mine ? 'My playlist' : ''), cats].filter(Boolean).join(' · ')
   const tags = (q ? `<span class="tag">${esc(q)}</span>` : '') +
                (geo ? '<span class="tag warn">geo-blocked</span>' : '') +
-               (isDead(i.id) ? '<span class="tag bad">didn\'t play</span>' : best[i.id] ? '<span class="tag ok">works</span>' : '')
+               (isDead(i.id) ? '<span class="tag bad">didn\'t play</span>' : works(i.id) ? '<span class="tag ok">works</span>' : '')
   const logo = i.l ? `<img class="logo" loading="lazy" referrerpolicy="no-referrer" src="${esc(i.l)}" alt="" onerror="this.outerHTML='<div class=ph>${esc(initials(i.n))}</div>'">`
                    : `<div class="ph">${esc(initials(i.n))}</div>`
   return `<div class="ch${isDead(i.id) ? ' dead' : ''}${current && current.id === i.id ? ' playing' : ''}" data-id="${esc(i.id)}">
@@ -452,6 +522,7 @@ function render(){
   if (!view.length){
     const msg = tab === 'fav' ? 'No favorites yet. Tap ☆ on a channel to add it.'
               : tab === 'recent' ? 'Channels you watch will show up here.'
+              : tab === 'local' ? 'No local channels found for this area.'
               : 'No channels match.'
     $('#list').innerHTML = `<div class="empty">${msg}</div>`
     return
@@ -477,14 +548,17 @@ $('#list').addEventListener('click', e => {
   const row = e.target.closest('.ch')
   if (row){ const i = byId.get(row.dataset.id); if (i) play(i) }
 })
-$('#tabs').addEventListener('click', e => {
-  const b = e.target.closest('button[data-tab]'); if (!b) return
-  tab = b.dataset.tab
-  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b))
+function setTab(t){
+  tab = t
+  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x.dataset.tab === t))
   const f = tab === 'all'
+  $('#country').classList.toggle('hidden', tab === 'local'); $('#cat').classList.toggle('hidden', tab === 'local')
   $('#country').disabled = !f; $('#cat').disabled = !f
+  $('#area').classList.toggle('hidden', tab !== 'local')
   render()
-})
+}
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if (b) setTab(b.dataset.tab) })
+$('#area').addEventListener('change', () => { settings.area = $('#area').value; save('settings', settings); render() })
 let qT; $('#q').addEventListener('input', () => { clearTimeout(qT); qT = setTimeout(render, 150) })
 $('#country').addEventListener('change', () => { settings.country = $('#country').value; save('settings', settings); render() })
 $('#cat').addEventListener('change', () => { settings.cat = $('#cat').value; save('settings', settings); render() })
@@ -523,6 +597,7 @@ const srcFor = (s, p) => p ? proxied(s.u, s.r, s.a) : s.u
 
 function play(item){
   current = item
+  $('#resume').classList.add('hidden')
   $('#player').classList.remove('hidden')
   $('#pname').textContent = item.n
   $('#plogo').innerHTML = item.l ? `<img src="${esc(item.l)}" referrerpolicy="no-referrer" alt="" onerror="this.outerHTML='<div class=ph>${esc(initials(item.n))}</div>'">` : `<div class="ph">${esc(initials(item.n))}</div>`
@@ -539,6 +614,7 @@ function play(item){
   tries = attemptsFor(item)
   $('#bAlt').classList.toggle('hidden', tries.length < 2)
   attempt(0)
+  updateCastBtn()
   if (window.innerWidth < 700) $('#player').scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
@@ -564,7 +640,8 @@ function attempt(k){
   video.onloadeddata = good
   video.onerror = bad
   const url = srcFor(s, a.p)
-  const tryPlay = () => video.play().catch(e => { if (e && e.name === 'NotAllowedError') setStatus('Tap ▶ to start', 'warn') })
+  // If the browser blocks autoplay, wait for a tap instead of counting it as a failure
+  const tryPlay = () => video.play().catch(e => { if (e && e.name === 'NotAllowedError' && !done && my === token){ clearTimeout(timer); setStatus('Tap ▶ to start', 'warn') } })
   if (nativeHLS || !(window.Hls && Hls.isSupported())){
     video.src = url; tryPlay()
   } else {
@@ -611,6 +688,8 @@ $('#btnSettings').onclick = () => $('#settings').classList.toggle('hidden')
 $('#lists').value = settings.lists.join('\n')
 $('#optProxy').checked = settings.forceProxy
 $('#optHideDead').checked = settings.hideDead
+$('#optResume').checked = settings.resume
+$('#optResume').onchange = () => { settings.resume = $('#optResume').checked; save('settings', settings) }
 $('#optProxy').onchange = () => { settings.forceProxy = $('#optProxy').checked; save('settings', settings) }
 $('#optHideDead').onchange = () => { settings.hideDead = $('#optHideDead').checked; save('settings', settings); render() }
 $('#saveLists').onclick = async () => {
@@ -618,8 +697,7 @@ $('#saveLists').onclick = async () => {
   save('settings', settings)
   $('#setNote').textContent = 'Loading playlists…'
   await loadMine(false); indexAll()
-  if (MINE.length){ tab = 'mine'; document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x.dataset.tab === 'mine')) }
-  render()
+  if (MINE.length) setTab('mine'); else render()
 }
 $('#cAdd').onclick = () => {
   const u = $('#cUrl').value.trim()
@@ -635,9 +713,7 @@ $('#cAdd').onclick = () => {
   custom = [c, ...custom.filter(x => x.id !== c.id)]; save('custom', custom)
   ;['#cName', '#cUrl', '#cLogo', '#cGroup', '#cRef'].forEach(k => $(k).value = '')
   rebuildMine(); indexAll()
-  tab = 'mine'; document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x.dataset.tab === 'mine'))
-  $('#country').disabled = $('#cat').disabled = true
-  render(); play(byId.get(c.id)); toast('Added ' + c.n)
+  setTab('mine'); play(byId.get(c.id)); toast('Added ' + c.n)
 }
 $('#customList').addEventListener('click', e => {
   const b = e.target.closest('[data-del]'); if (!b) return
@@ -646,8 +722,7 @@ $('#customList').addEventListener('click', e => {
   custom = custom.filter(x => x.id !== c.id); save('custom', custom)
   favs.delete(c.id); save('favs', [...favs])
   rebuildMine(); indexAll()
-  if (tab === 'mine' && !MINE.length){ tab = 'all'; document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x.dataset.tab === 'all')); $('#country').disabled = $('#cat').disabled = false }
-  render()
+  if (tab === 'mine' && !MINE.length) setTab('all'); else render()
 })
 $('#btnRefresh').onclick = () => { toast('Refreshing channel list…'); refreshDB(true) }
 $('#btnClearDead').onclick = () => { fails = {}; save('fails', fails); render(); toast('Cleared') }
@@ -663,12 +738,184 @@ $('#btnPing').onclick = async () => {
   await loadMine(true)
   if (DB){ setupFilters(); indexAll(); render() }
   else if (MINE.length){ indexAll() }
-  if (!DB || Date.now() - DB.t > 864e5) await refreshDB(false)
+  if (!DB || DB.v !== 2 || Date.now() - DB.t > 864e5) await refreshDB(false)
   if (settings.lists.length) loadMine(false).then(() => { indexAll(); if (tab === 'mine') render() })
   // Deep link: ?ch=<channel id>
   const want = new URLSearchParams(location.search).get('ch')
   if (want && byId.get(want)) play(byId.get(want))
+  else {
+    const last = byId.get(load('last', ''))
+    if (settings.resume && last && !current){ $('#resumeName').textContent = last.n; $('#resume').classList.remove('hidden'); $('#resumeGo').onclick = () => play(last) }
+  }
+  syncPull()
 })()
+$('#resumeX').onclick = () => $('#resume').classList.add('hidden')
+
+// ---------- Channel checker ----------
+// Tests each channel in the current list by loading its playlist (directly, then through the Worker).
+let checking = null
+async function probe(url){
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000)
+  try {
+    const r = await fetch(url, { signal: ctl.signal, cache: 'no-store' })
+    if (!r.ok) return false
+    const ct = (r.headers.get('Content-Type') || '').toLowerCase()
+    const reader = r.body.getReader(); const { value } = await reader.read(); try { ctl.abort() } catch {}
+    const head = new TextDecoder().decode((value || new Uint8Array()).slice(0, 64)).trimStart()
+    return head.startsWith('#EXTM3U') || (/video|mp2t|octet|mpegurl|dash/.test(ct) && !/html/.test(ct))
+  } catch { return null } finally { clearTimeout(t) }
+}
+async function checkOne(i){
+  let sawFalse = false
+  for (const s of i.s.slice(0, 3)){
+    const mustProxy = !!(s.r || s.a) || (/^http:/i.test(s.u) && location.protocol === 'https:')
+    if (!mustProxy){ const r = await probe(s.u); if (r) return true; if (r === false) sawFalse = true }
+    if (PROXY){ const r = await probe(proxied(s.u, s.r, s.a)); if (r) return true; sawFalse = true }
+  }
+  return sawFalse ? false : null   // null = couldn't tell (no Worker, browser blocked the test)
+}
+async function runCheck(){
+  const list = view.slice()
+  if (!list.length) return
+  if (list.length > 400 && !confirm(`Check ${list.length.toLocaleString()} channels? This can take a few minutes, and you can stop anytime.`)) return
+  const job = checking = { stop: false, done: 0, ok: 0, bad: 0 }
+  $('#btnCheck').textContent = '■ Stop'; $('#checkBar').classList.remove('hidden')
+  const upd = () => { $('#checkFill').style.width = (job.done / list.length * 100) + '%'
+                      $('#checkTxt').textContent = `${job.done}/${list.length} · ${job.ok} working` }
+  upd()
+  let next = 0
+  const worker = async () => {
+    while (!job.stop && next < list.length){
+      const i = list[next++]
+      const r = await checkOne(i)
+      if (job.stop) break
+      job.done++
+      if (r === true){ job.ok++; alive[i.id] = Date.now(); delete fails[i.id] }
+      else if (r === false && !(current && current.id === i.id)){ job.bad++; fails[i.id] = Date.now(); delete alive[i.id]; delete best[i.id] }
+      refreshItem(i.id); upd()
+      if (job.done % 20 === 0){ save('alive', alive); save('fails', fails) }
+    }
+  }
+  await Promise.all(Array.from({ length: 6 }, worker))
+  save('alive', alive); save('fails', fails); save('best', best)
+  checking = null
+  $('#btnCheck').textContent = '✓ Check channels'; $('#checkBar').classList.add('hidden')
+  $('#checkTxt').textContent = `${job.stop ? 'Stopped. ' : ''}Checked ${job.done}: ${job.ok} working, ${job.bad} not responding.`
+  render()
+}
+$('#btnCheck').onclick = () => { if (checking) checking.stop = true; else runCheck() }
+
+// ---------- Sync (favorites, added channels, playlists) through the Worker's KV storage ----------
+let syncCode = load('syncCode', '')
+let localT = load('localT', 0)
+let lastPayload = null, syncTimer = null, applying = false
+const payload = () => JSON.stringify({ favs: [...favs].sort(), custom, lists: settings.lists })
+async function syncKey(){ const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('iptv-sync:' + syncCode.toUpperCase())); return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('') }
+function syncNote(msg){ $('#syncNote').textContent = msg }
+function showSyncState(){ $('#syncCode').value = syncCode; $('#syncOff').classList.toggle('hidden', !syncCode); if (syncCode && !$('#syncNote').textContent) syncNote('Sync is on.') }
+window.scheduleSync = () => {
+  if (!syncCode || applying) return
+  clearTimeout(syncTimer)
+  syncTimer = setTimeout(() => { const p = payload(); if (p !== lastPayload){ localT = Date.now(); save('localT', localT); syncPush() } }, 3000)
+}
+async function syncPush(){
+  if (!syncCode || !PROXY) return
+  const p = payload()
+  try {
+    const r = await fetch(PROXY + '/sync?k=' + await syncKey(), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: localT, ...JSON.parse(p) }) })
+    if (r.status === 501) return syncNote('Your Worker needs its SYNC storage set up first (see the README).')
+    if (!r.ok) return syncNote("Couldn't sync (" + r.status + ').')
+    lastPayload = p; syncNote('Synced ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))
+  } catch { syncNote("Couldn't reach your Worker to sync.") }
+}
+async function syncPull(){
+  if (!syncCode || !PROXY) return
+  try {
+    const r = await fetch(PROXY + '/sync?k=' + await syncKey(), { cache: 'no-store' })
+    if (r.status === 501) return syncNote('Your Worker needs its SYNC storage set up first (see the README).')
+    if (!r.ok) return syncNote("Couldn't sync (" + r.status + ').')
+    const remote = await r.json()
+    if (remote && remote.t > localT){
+      applying = true
+      const listsChanged = JSON.stringify(remote.lists || []) !== JSON.stringify(settings.lists)
+      favs = new Set(remote.favs || []); custom = remote.custom || []; settings.lists = remote.lists || []
+      save('favs', [...favs]); save('custom', custom); save('settings', settings)
+      $('#lists').value = settings.lists.join('\n')
+      localT = remote.t; save('localT', localT); lastPayload = payload()
+      applying = false
+      if (listsChanged) await loadMine(false); else rebuildMine()
+      indexAll(); render(); if (current) updateFavBtn()
+      syncNote('Synced ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))
+    } else if (payload() !== JSON.stringify({ favs: (remote?.favs || []).slice().sort(), custom: remote?.custom || [], lists: remote?.lists || [] })){
+      if (!localT){ localT = Date.now(); save('localT', localT) }
+      await syncPush()
+    } else { lastPayload = payload(); syncNote('Synced ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) }
+  } catch { syncNote("Couldn't reach your Worker to sync.") }
+}
+$('#syncNew').onclick = async () => {
+  if (!PROXY) return syncNote('Open the app from your Worker address to use sync.')
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', b = crypto.getRandomValues(new Uint8Array(16))
+  syncCode = [...b].map(x => abc[x % abc.length]).join('').replace(/(.{4})(?=.)/g, '$1-')
+  save('syncCode', syncCode); localT = Date.now(); save('localT', localT)
+  showSyncState(); await syncPush()
+  syncNote('Sync is on. Enter this code on your other devices: ' + syncCode)
+  try { await navigator.clipboard.writeText(syncCode); toast('Code copied') } catch {}
+}
+$('#syncJoin').onclick = async () => {
+  const code = $('#syncCode').value.trim().toUpperCase()
+  if (code.length < 8) return syncNote('Enter the code from your other device.')
+  syncCode = code; save('syncCode', syncCode)
+  localT = 0; save('localT', 0)          // this device takes the synced copy
+  showSyncState(); syncNote('Syncing…'); await syncPull()
+}
+$('#syncOff').onclick = () => { syncCode = ''; save('syncCode', ''); syncNote('Sync is off on this device. Your channels stay here.'); showSyncState() }
+showSyncState()
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syncPull() })
+
+// ---------- Chromecast (Google Cast; Chrome on Android or a computer) ----------
+let castReady = false, castPending = false
+window.initCast = () => {
+  try {
+    const ctx = cast.framework.CastContext.getInstance()
+    ctx.setOptions({ receiverApplicationId: chrome.cast.media.DEFAULT_MEDIA_RECEIVER_APP_ID, autoJoinPolicy: chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED })
+    castReady = true
+    ctx.addEventListener(cast.framework.CastContextEventType.CAST_STATE_CHANGED, updateCastBtn)
+    ctx.addEventListener(cast.framework.CastContextEventType.SESSION_STATE_CHANGED, e => {
+      if ((e.sessionState === 'SESSION_STARTED' || e.sessionState === 'SESSION_RESUMED') && current && castPending){ castPending = false; loadOnCast() }
+    })
+    updateCastBtn()
+  } catch {}
+}
+if (window.__castOk) window.initCast()
+function updateCastBtn(){
+  if (!castReady || !current) return $('#bCast').classList.add('hidden')
+  const state = cast.framework.CastContext.getInstance().getCastState()
+  $('#bCast').classList.toggle('hidden', state === cast.framework.CastState.NO_DEVICES_AVAILABLE)
+  $('#bCast').textContent = state === cast.framework.CastState.CONNECTED ? 'Cast this' : 'Cast to TV'
+}
+$('#bCast').onclick = async () => {
+  const ctx = cast.framework.CastContext.getInstance()
+  if (ctx.getCurrentSession()) return loadOnCast()
+  castPending = true
+  try { await ctx.requestSession() } catch { castPending = false }
+}
+async function loadOnCast(){
+  const session = cast.framework.CastContext.getInstance().getCurrentSession()
+  if (!session || !current) return
+  const s = current.s[tries[tryIdx]?.i || 0]
+  // The Chromecast needs CORS, so send it through the Worker when there is one
+  const url = PROXY ? proxied(s.u, s.r, s.a) + '&c=1' : s.u
+  const info = new chrome.cast.media.MediaInfo(url, 'application/x-mpegURL')
+  info.streamType = chrome.cast.media.StreamType.LIVE
+  try { info.hlsSegmentFormat = chrome.cast.media.HlsSegmentFormat.TS; info.hlsVideoSegmentFormat = chrome.cast.media.HlsVideoSegmentFormat.MPEG2_TS } catch {}
+  info.metadata = new chrome.cast.media.GenericMediaMetadata()
+  info.metadata.title = current.n
+  if (current.l) info.metadata.images = [new chrome.cast.Image(current.l)]
+  try {
+    await session.loadMedia(new chrome.cast.media.LoadRequest(info))
+    video.pause(); setStatus('Playing on ' + (session.getCastDevice().friendlyName || 'Chromecast'), 'ok')
+  } catch { setStatus("The Chromecast couldn't play this channel.", 'bad') }
+}
 </script>
 </body>
 </html>
