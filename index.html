@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>IPTV</title>
+<meta name="theme-color" content="#0f1115">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="IPTV">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --line:#262b36; --text:#e7e9ee; --muted:#8a92a6;
+    --accent:#4f8cff; --good:#3fbf7f; --warn:#e0a83a; --bad:#e2565b; --star:#f5c542;
+  }
+  *{box-sizing:border-box}
+  html,body{background:var(--bg)}
+  body{margin:0;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:var(--text);
+       padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  header{padding:14px 16px 6px;max-width:900px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;gap:8px}
+  h1{font-size:20px;margin:0}
+  .sub{color:var(--muted);font-size:13px}
+  main{max-width:900px;margin:0 auto;padding:4px 16px 40px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin:10px 0}
+  .card h2{font-size:13px;margin:0 0 10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  input[type=text],input[type=search],select,textarea{flex:1 1 160px;min-width:0;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:#0c0e12;color:var(--text);font-size:16px}
+  textarea{width:100%;min-height:90px;font:14px ui-monospace,Menlo,monospace}
+  select{appearance:none;-webkit-appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
+         background-position:calc(100% - 16px) 52%,calc(100% - 11px) 52%;background-size:5px 5px;background-repeat:no-repeat;padding-right:28px}
+  button,.btn{appearance:none;border:0;border-radius:8px;padding:9px 13px;font-size:14px;font-weight:600;cursor:pointer;background:var(--accent);color:#fff;text-decoration:none;display:inline-block;white-space:nowrap}
+  .ghost{background:transparent!important;border:1px solid var(--line)!important;color:var(--text)!important}
+  .icon{background:transparent;border:1px solid var(--line);color:var(--text);padding:7px 11px;font-size:16px}
+  button:disabled{opacity:.45;cursor:default}
+  label.chk{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--muted);cursor:pointer;margin:6px 0}
+  label.chk input{width:18px;height:18px}
+  .hidden{display:none!important}
+  .note{font-size:13px;color:var(--muted)}
+
+  /* Player */
+  #player{position:sticky;top:env(safe-area-inset-top);z-index:5;padding:0;overflow:hidden;margin-top:6px}
+  #video{display:block;width:100%;aspect-ratio:16/9;background:#000;max-height:56vh}
+  .pbar{padding:10px 12px}
+  .pinfo{display:flex;gap:10px;align-items:center;margin-bottom:8px}
+  .pinfo img,.pinfo .ph{width:40px;height:40px;border-radius:8px;object-fit:contain;background:#fff1;flex:none}
+  .pname{font-weight:700;font-size:16px;word-break:break-word}
+  #pstatus{font-size:13px;color:var(--muted)}
+  #pstatus.ok{color:var(--good)} #pstatus.bad{color:var(--bad)} #pstatus.warn{color:var(--warn)}
+  .pbtns{display:flex;gap:6px;flex-wrap:wrap}
+  .pbtns button{padding:7px 11px;font-size:13px}
+
+  /* Tabs + list */
+  .tabs{display:flex;gap:6px;margin:10px 0 8px;overflow-x:auto}
+  .tabs button{background:transparent;border:1px solid var(--line);color:var(--muted);border-radius:99px;padding:7px 14px}
+  .tabs button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  #list{margin-top:4px}
+  .ch{display:flex;gap:12px;align-items:center;padding:9px 6px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:8px}
+  .ch:hover{background:#ffffff08}
+  .ch.playing{background:#4f8cff22}
+  .ch.dead{opacity:.5}
+  .ch .logo{width:48px;height:36px;object-fit:contain;flex:none;border-radius:6px;background:#ffffff0d}
+  .ch .ph,.pinfo .ph{display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--muted);font-size:13px}
+  .ch .ph{width:48px;height:36px;border-radius:6px;background:#ffffff0d;flex:none}
+  .ch .meta{flex:1;min-width:0}
+  .ch .nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ch .tags{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tag{font-size:11px;font-weight:700;padding:1px 6px;border-radius:99px;background:#0c0e12;margin-left:4px}
+  .tag.bad{color:var(--bad)} .tag.ok{color:var(--good)} .tag.warn{color:var(--warn)}
+  .fav{background:transparent;border:0;color:var(--muted);font-size:20px;padding:6px 8px}
+  .fav.on{color:var(--star)}
+  .empty{color:var(--muted);text-align:center;padding:30px 10px}
+  #more{height:1px}
+  .loading{display:flex;gap:10px;align-items:center;justify-content:center;color:var(--muted);padding:30px}
+  .spin{width:18px;height:18px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:sp 1s linear infinite}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#222838;color:var(--text);padding:10px 16px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90vw;z-index:9}
+  #toast.show{opacity:1}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>📺 IPTV</h1>
+    <div class="sub" id="count">Loading…</div>
+  </div>
+  <div class="row">
+    <button class="icon" id="btnSettings" title="Settings">⚙︎</button>
+  </div>
+</header>
+
+<main>
+  <!-- Settings -->
+  <section class="card hidden" id="settings">
+    <h2>Settings</h2>
+    <label class="f note" for="lists">My playlists — M3U links, one per line</label>
+    <textarea id="lists" placeholder="https://example.com/playlist.m3u"></textarea>
+    <div class="row" style="margin-top:8px">
+      <button id="saveLists">Save &amp; load playlists</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="optProxy"> Always play through my Worker (try if many channels fail)</label>
+    <label class="chk"><input type="checkbox" id="optHideDead"> Hide channels that didn't play recently</label>
+    <div class="row" style="margin-top:8px">
+      <button class="ghost" id="btnRefresh">Refresh channel list</button>
+      <button class="ghost" id="btnClearDead">Clear "didn't play" marks</button>
+      <button class="ghost" id="btnPing">Test Worker</button>
+    </div>
+    <p class="note" id="setNote"></p>
+    <p class="note">Channels come from the public <a href="https://github.com/iptv-org/iptv" style="color:var(--accent)">iptv-org</a> list of free streams. Streams come and go, and some only play in their home country.</p>
+  </section>
+
+  <!-- Player -->
+  <section class="card hidden" id="player">
+    <video id="video" controls playsinline autoplay x-webkit-airplay="allow"></video>
+    <div class="pbar">
+      <div class="pinfo">
+        <span id="plogo"></span>
+        <div style="flex:1;min-width:0">
+          <div class="pname" id="pname"></div>
+          <div id="pstatus"></div>
+        </div>
+      </div>
+      <div class="pbtns">
+        <button class="ghost" id="bPrev">◀ Prev</button>
+        <button class="ghost" id="bNext">Next ▶</button>
+        <button class="ghost" id="bFav">☆ Favorite</button>
+        <button class="ghost" id="bAlt">Try another source</button>
+        <button class="ghost" id="bRetry">Retry</button>
+        <button class="ghost" id="bVlc">Open in VLC</button>
+        <button class="ghost" id="bCopy">Copy link</button>
+        <button class="ghost" id="bClose">✕</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Browse -->
+  <div class="tabs" id="tabs">
+    <button data-tab="all" class="on">All</button>
+    <button data-tab="fav">★ Favorites</button>
+    <button data-tab="recent">Recent</button>
+    <button data-tab="mine" class="hidden">My playlists</button>
+  </div>
+  <div class="row">
+    <input type="search" id="q" placeholder="Search channels" autocomplete="off" autocorrect="off" spellcheck="false">
+  </div>
+  <div class="row" style="margin-top:8px">
+    <select id="country"><option value="all">All countries</option></select>
+    <select id="cat"><option value="all">All categories</option></select>
+  </div>
+  <div id="list"><div class="loading"><div class="spin"></div><span id="loadMsg">Loading channels…</span></div></div>
+  <div id="more"></div>
+</main>
+
+<div id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
+<script>
+// ---------- Auto-update ----------
+// Bump APP_VERSION with every release. On open (and when returning to the tab) the app
+// fetches a fresh copy of itself, and reloads if the version changed.
+const APP_VERSION = '1'
+async function checkForUpdate(){
+  try {
+    const res = await fetch(location.pathname, { cache: 'reload' })
+    const latest = ((await res.text()).match(/const APP_VERSION = '([^']+)'/) || [])[1]
+    if (latest && latest !== APP_VERSION){
+      if (sessionStorage.getItem('iptv_updated_to') === latest) return
+      sessionStorage.setItem('iptv_updated_to', latest)
+      location.reload()
+    }
+  } catch {}
+}
+if (sessionStorage.getItem('iptv_updated_to') === APP_VERSION){
+  sessionStorage.removeItem('iptv_updated_to')
+  setTimeout(() => toast('App updated'), 500)
+}
+checkForUpdate()
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate() })
+
+// ---------- Helpers ----------
+const $ = s => document.querySelector(s)
+const enc = encodeURIComponent
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2400) }
+const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem('iptv_' + k)); return v ?? d } catch { return d } }
+const save = (k, v) => { try { localStorage.setItem('iptv_' + k, JSON.stringify(v)) } catch {} }
+function hash(s){ let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36) }
+const initials = n => (String(n).match(/[A-Za-z0-9]/g) || ['?']).slice(0, 3).join('').toUpperCase()
+
+// The Worker that serves this page also runs the stream proxy at /p
+const PROXY = /^https?:$/.test(location.protocol) && !location.hostname.endsWith('github.io') ? location.origin : ''
+const proxied = (u, r, a, raw) => PROXY + '/p?u=' + enc(u) + (r ? '&r=' + enc(r) : '') + (a ? '&ua=' + enc(a) : '') + (raw ? '&raw=1' : '')
+
+// Small IndexedDB key-value store (the channel list is too big for localStorage)
+let _db
+function idb(){
+  return _db ||= new Promise((res, rej) => {
+    const o = indexedDB.open('iptv', 1)
+    o.onupgradeneeded = () => o.result.createObjectStore('kv')
+    o.onsuccess = () => res(o.result); o.onerror = () => rej(o.error)
+  })
+}
+async function kvGet(k){ try { const db = await idb(); return await new Promise(res => { const r = db.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => res(r.result); r.onerror = () => res(undefined) }) } catch { return undefined } }
+async function kvSet(k, v){ try { const db = await idb(); await new Promise(res => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = res; tx.onerror = res }) } catch {} }
+
+// ---------- State ----------
+const settings = Object.assign({ country: null, cat: 'all', forceProxy: false, hideDead: false, lists: [] }, load('settings', {}))
+let favs = new Set(load('favs', []))
+let recent = load('recent', [])
+let fails = load('fails', {})      // channel id -> time it last failed
+let best = load('best', {})        // channel id -> {i: stream index, p: proxied}
+const DEAD_FOR = 3 * 864e5         // a failed channel is marked for 3 days
+const isDead = id => fails[id] && Date.now() - fails[id] < DEAD_FOR
+
+let DB = null       // { t, items, countries, cats }
+let MINE = []       // channels from the user's own playlists
+let byId = new Map()
+let tab = 'all'
+let view = []       // the list currently shown
+let shown = 0
+
+// ---------- Channel data (iptv-org) ----------
+const API = 'https://iptv-org.github.io/api/'
+async function getJSON(name){
+  try { const r = await fetch(API + name, { cache: 'no-cache' }); if (r.ok) return await r.json() } catch {}
+  if (!PROXY) throw new Error('Could not download ' + name)
+  const r = await fetch(proxied(API + name, '', '', true))
+  if (!r.ok) throw new Error('Could not download ' + name + ' (' + r.status + ')')
+  return r.json()
+}
+
+async function buildDB(){
+  $('#loadMsg') && ($('#loadMsg').textContent = 'Downloading the channel list… the first load takes a moment')
+  const [streams, channels, logos, countries, categories] = await Promise.all(
+    ['streams.json', 'channels.json', 'logos.json', 'countries.json', 'categories.json'].map(getJSON))
+  const chMap = new Map(channels.map(c => [c.id, c]))
+  const groups = new Map()
+  for (const s of streams){
+    if (!s.url) continue
+    const key = s.channel || ('u:' + hash(s.url))
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(s)
+  }
+  const logoBest = new Map()
+  for (const l of logos){
+    if (!groups.has(l.channel) || !l.url) continue
+    const sc = (l.feed ? 0 : 4) + (l.in_use === false ? 0 : 2) + (/png|svg/i.test(l.format || '') ? 1 : 0)
+    const prev = logoBest.get(l.channel)
+    if (!prev || sc > prev.sc) logoBest.set(l.channel, { sc, u: l.url })
+  }
+  const items = []
+  for (const [key, ss] of groups){
+    const c = chMap.get(key)
+    if (c && (c.is_nsfw || c.closed)) continue
+    // Sort a channel's streams so higher quality and 24/7 sources come first
+    const qn = s => parseInt(s.quality) || 0
+    ss.sort((a, b) => (a.labels?.length || 0) - (b.labels?.length || 0) || qn(b) - qn(a))
+    items.push({
+      id: key,
+      n: c?.name || ss[0].title || 'Unknown channel',
+      c: c?.country || '',
+      g: c?.categories || [],
+      l: logoBest.get(key)?.u || '',
+      s: ss.map(s => ({ u: s.url, r: s.referrer || '', a: s.user_agent || '', q: s.quality || '', lb: s.labels || [], t: s.title || '' })),
+    })
+  }
+  items.sort((a, b) => a.n.localeCompare(b.n))
+  const used = new Set(items.map(i => i.c))
+  const usedCats = new Set(items.flatMap(i => i.g))
+  return {
+    t: Date.now(),
+    items,
+    countries: countries.filter(c => used.has(c.code)).map(c => ({ code: c.code, name: c.name, flag: c.flag || '' })).sort((a, b) => a.name.localeCompare(b.name)),
+    cats: categories.filter(c => usedCats.has(c.id)).map(c => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name)),
+  }
+}
+
+async function refreshDB(force){
+  try {
+    const fresh = await buildDB()
+    DB = fresh
+    await kvSet('db', fresh)
+    setupFilters(); indexAll(); render()
+    if (force) toast('Channel list updated')
+  } catch (e){
+    if (!DB) $('#list').innerHTML = `<div class="empty">Couldn't load the channel list.<br>${esc(e.message)}<br><br><button onclick="location.reload()">Try again</button></div>`
+    else if (force) toast("Couldn't refresh: " + e.message)
+  }
+}
+
+// ---------- My playlists (M3U) ----------
+function parseM3U(text){
+  const out = []
+  let cur = {}
+  for (const raw of text.split(/\r?\n/)){
+    const line = raw.trim()
+    if (!line) continue
+    if (line.startsWith('#EXTINF')){
+      cur = {}
+      const attrs = {}
+      line.replace(/([\w-]+)="([^"]*)"/g, (_, k, v) => { attrs[k.toLowerCase()] = v })
+      // Name is everything after the first comma that is outside quotes
+      let q = false, cut = -1
+      for (let i = 0; i < line.length; i++){ const ch = line[i]; if (ch === '"') q = !q; else if (ch === ',' && !q){ cut = i; break } }
+      cur.n = (cut >= 0 ? line.slice(cut + 1) : '').trim() || attrs['tvg-name'] || ''
+      cur.l = attrs['tvg-logo'] || ''
+      cur.g = attrs['group-title'] ? attrs['group-title'].split(';').map(s => s.trim()).filter(Boolean) : []
+      cur.r = attrs['http-referrer'] || ''
+      cur.a = attrs['http-user-agent'] || ''
+    } else if (line.startsWith('#EXTVLCOPT:')){
+      const m = line.slice(11).match(/^([\w-]+)=(.*)$/)
+      if (m && m[1] === 'http-referrer') cur.r = m[2]
+      if (m && m[1] === 'http-user-agent') cur.a = m[2]
+    } else if (!line.startsWith('#') && /^https?:\/\//i.test(line)){
+      out.push({ id: 'm:' + hash(line), n: cur.n || line.split('/').pop(), c: '', g: cur.g || [], l: cur.l || '', mine: true,
+                 s: [{ u: line, r: cur.r || '', a: cur.a || '', q: '', lb: [], t: '' }] })
+      cur = {}
+    }
+  }
+  return out
+}
+
+async function loadMine(fromCache){
+  if (!settings.lists.length){ MINE = []; $('[data-tab=mine]').classList.add('hidden'); return }
+  if (fromCache){ MINE = (await kvGet('mine')) || [] }
+  else {
+    const all = []; const errs = []
+    for (const u of settings.lists){
+      let text = null
+      try { const r = await fetch(u); if (r.ok) text = await r.text() } catch {}
+      if (text == null && PROXY){ try { const r = await fetch(proxied(u, '', '', true)); if (r.ok) text = await r.text() } catch {} }
+      if (text == null){ errs.push(u); continue }
+      all.push(...parseM3U(text))
+    }
+    const seen = new Set(); MINE = all.filter(i => !seen.has(i.id) && seen.add(i.id))
+    await kvSet('mine', MINE)
+    $('#setNote').textContent = `Loaded ${MINE.length} channels from your playlists.` + (errs.length ? ` Couldn't load: ${errs.join(', ')}` : '')
+  }
+  $('[data-tab=mine]').classList.toggle('hidden', !MINE.length)
+}
+
+function indexAll(){
+  byId = new Map()
+  for (const i of (DB?.items || [])) byId.set(i.id, i)
+  for (const i of MINE) byId.set(i.id, i)
+}
+
+// ---------- Filters & list ----------
+let countryMap = new Map(), catMap = new Map()
+function setupFilters(){
+  countryMap = new Map(DB.countries.map(c => [c.code, c]))
+  catMap = new Map(DB.cats.map(c => [c.id, c.name]))
+  const counts = {}
+  for (const i of DB.items) counts[i.c || '-'] = (counts[i.c || '-'] || 0) + 1
+  $('#country').innerHTML = '<option value="all">🌐 All countries</option>' +
+    DB.countries.map(c => `<option value="${c.code}">${c.flag} ${esc(c.name)} (${counts[c.code] || 0})</option>`).join('') +
+    (counts['-'] ? `<option value="-">Other / unlisted (${counts['-']})</option>` : '')
+  $('#cat').innerHTML = '<option value="all">All categories</option>' + DB.cats.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')
+  if (settings.country == null){
+    const region = (navigator.language || '').split('-')[1]?.toUpperCase()
+    settings.country = region && countryMap.has(region) ? region : 'all'
+    save('settings', settings)
+  }
+  $('#country').value = countryMap.has(settings.country) || ['all', '-'].includes(settings.country) ? settings.country : 'all'
+  $('#cat').value = catMap.has(settings.cat) ? settings.cat : 'all'
+}
+
+function currentList(){
+  const q = $('#q').value.trim().toLowerCase()
+  let src
+  if (tab === 'fav') src = [...favs].map(id => byId.get(id)).filter(Boolean)
+  else if (tab === 'recent') src = recent.map(id => byId.get(id)).filter(Boolean)
+  else if (tab === 'mine') src = MINE
+  else src = DB?.items || []
+  const filtering = tab === 'all'
+  const country = $('#country').value, cat = $('#cat').value
+  return src.filter(i => {
+    if (filtering && country !== 'all' && (country === '-' ? i.c : i.c !== country)) return false
+    if (filtering && cat !== 'all' && !i.g.includes(cat)) return false
+    if (q && !i.n.toLowerCase().includes(q)) return false
+    if (settings.hideDead && tab === 'all' && isDead(i.id)) return false
+    return true
+  })
+}
+
+function itemHTML(i){
+  const c = countryMap.get(i.c)
+  const cats = i.g.map(g => catMap.get(g) || g).slice(0, 2).join(', ')
+  const q = i.s.map(s => s.q).find(Boolean)
+  const geo = i.s.every(s => s.lb.includes('geo-blocked'))
+  const bits = [c ? c.flag + ' ' + c.name : (i.mine ? 'My playlist' : ''), cats].filter(Boolean).join(' · ')
+  const tags = (q ? `<span class="tag">${esc(q)}</span>` : '') +
+               (geo ? '<span class="tag warn">geo-blocked</span>' : '') +
+               (isDead(i.id) ? '<span class="tag bad">didn\'t play</span>' : best[i.id] ? '<span class="tag ok">works</span>' : '')
+  const logo = i.l ? `<img class="logo" loading="lazy" referrerpolicy="no-referrer" src="${esc(i.l)}" alt="" onerror="this.outerHTML='<div class=ph>${esc(initials(i.n))}</div>'">`
+                   : `<div class="ph">${esc(initials(i.n))}</div>`
+  return `<div class="ch${isDead(i.id) ? ' dead' : ''}${current && current.id === i.id ? ' playing' : ''}" data-id="${esc(i.id)}">
+    ${logo}
+    <div class="meta"><div class="nm">${esc(i.n)}</div><div class="tags">${esc(bits)}${tags}</div></div>
+    <button class="fav${favs.has(i.id) ? ' on' : ''}" data-fav="${esc(i.id)}" aria-label="Favorite">${favs.has(i.id) ? '★' : '☆'}</button>
+  </div>`
+}
+
+const PAGE = 80
+function render(){
+  if (!DB && tab !== 'mine'){ return }
+  view = currentList()
+  shown = 0
+  $('#list').innerHTML = ''
+  const total = (DB?.items.length || 0) + MINE.length
+  $('#count').textContent = `${view.length.toLocaleString()} shown · ${total.toLocaleString()} channels`
+  if (!view.length){
+    const msg = tab === 'fav' ? 'No favorites yet. Tap ☆ on a channel to add it.'
+              : tab === 'recent' ? 'Channels you watch will show up here.'
+              : 'No channels match.'
+    $('#list').innerHTML = `<div class="empty">${msg}</div>`
+    return
+  }
+  more()
+}
+function more(){
+  if (shown >= view.length) return
+  $('#list').insertAdjacentHTML('beforeend', view.slice(shown, shown + PAGE).map(itemHTML).join(''))
+  shown += PAGE
+}
+new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) more() }, { rootMargin: '600px' }).observe($('#more'))
+
+function refreshItem(id){
+  const el = document.querySelector(`.ch[data-id="${CSS.escape(id)}"]`)
+  const i = byId.get(id)
+  if (el && i) el.outerHTML = itemHTML(i)
+}
+
+$('#list').addEventListener('click', e => {
+  const f = e.target.closest('[data-fav]')
+  if (f){ toggleFav(f.dataset.fav); e.stopPropagation(); return }
+  const row = e.target.closest('.ch')
+  if (row){ const i = byId.get(row.dataset.id); if (i) play(i) }
+})
+$('#tabs').addEventListener('click', e => {
+  const b = e.target.closest('button[data-tab]'); if (!b) return
+  tab = b.dataset.tab
+  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b))
+  const f = tab === 'all'
+  $('#country').disabled = !f; $('#cat').disabled = !f
+  render()
+})
+let qT; $('#q').addEventListener('input', () => { clearTimeout(qT); qT = setTimeout(render, 150) })
+$('#country').addEventListener('change', () => { settings.country = $('#country').value; save('settings', settings); render() })
+$('#cat').addEventListener('change', () => { settings.cat = $('#cat').value; save('settings', settings); render() })
+
+function toggleFav(id){
+  favs.has(id) ? favs.delete(id) : favs.add(id)
+  save('favs', [...favs])
+  if (tab === 'fav') render(); else refreshItem(id)
+  if (current && current.id === id) updateFavBtn()
+}
+
+// ---------- Player ----------
+const video = $('#video')
+const nativeHLS = !!video.canPlayType('application/vnd.apple.mpegurl')
+let hls = null, current = null, tries = [], tryIdx = 0, token = 0, timer = null
+
+function setStatus(msg, cls){ const s = $('#pstatus'); s.textContent = msg; s.className = cls || '' }
+function stopMedia(){
+  clearTimeout(timer)
+  if (hls){ try { hls.destroy() } catch {} hls = null }
+  video.onplaying = video.onloadeddata = video.onerror = null
+  video.removeAttribute('src'); try { video.load() } catch {}
+}
+function attemptsFor(item){
+  const list = []
+  item.s.forEach((s, i) => {
+    const mustProxy = !!(s.r || s.a) || /^http:/i.test(s.u) && location.protocol === 'https:'
+    if (!mustProxy && !settings.forceProxy) list.push({ i, p: false })
+    if (PROXY) list.push({ i, p: true })
+  })
+  const b = best[item.id]
+  if (b){ const k = list.findIndex(a => a.i === b.i && a.p === b.p); if (k > 0) list.unshift(...list.splice(k, 1)) }
+  return list
+}
+const srcFor = (s, p) => p ? proxied(s.u, s.r, s.a) : s.u
+
+function play(item){
+  current = item
+  $('#player').classList.remove('hidden')
+  $('#pname').textContent = item.n
+  $('#plogo').innerHTML = item.l ? `<img src="${esc(item.l)}" referrerpolicy="no-referrer" alt="" onerror="this.outerHTML='<div class=ph>${esc(initials(item.n))}</div>'">` : `<div class="ph">${esc(initials(item.n))}</div>`
+  updateFavBtn()
+  recent = [item.id, ...recent.filter(x => x !== item.id)].slice(0, 40); save('recent', recent)
+  save('last', item.id)
+  document.querySelectorAll('.ch.playing').forEach(el => el.classList.remove('playing'))
+  document.querySelector(`.ch[data-id="${CSS.escape(item.id)}"]`)?.classList.add('playing')
+  if ('mediaSession' in navigator){
+    try { navigator.mediaSession.metadata = new MediaMetadata({ title: item.n, artist: 'Live TV', artwork: item.l ? [{ src: item.l }] : [] })
+          navigator.mediaSession.setActionHandler('nexttrack', () => step(1))
+          navigator.mediaSession.setActionHandler('previoustrack', () => step(-1)) } catch {}
+  }
+  tries = attemptsFor(item)
+  $('#bAlt').classList.toggle('hidden', tries.length < 2)
+  attempt(0)
+  if (window.innerWidth < 700) $('#player').scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+function attempt(k){
+  stopMedia()
+  const my = ++token
+  tryIdx = k
+  const a = tries[k]
+  if (!a) return failed()
+  const item = current, s = item.s[a.i]
+  setStatus(`Connecting… source ${k + 1} of ${tries.length}${a.p ? ' (via Worker)' : ''}`)
+  let done = false
+  const bad = () => { if (done || my !== token) return; done = true; clearTimeout(timer); attempt(k + 1) }
+  const good = () => {
+    if (done || my !== token) return; done = true; clearTimeout(timer)
+    best[item.id] = { i: a.i, p: a.p }; save('best', best)
+    if (fails[item.id]){ delete fails[item.id]; save('fails', fails) }
+    setStatus('● Live' + (s.q ? ' · ' + s.q : '') + (a.p ? ' · via Worker' : ''), 'ok')
+    refreshItem(item.id); document.querySelector(`.ch[data-id="${CSS.escape(item.id)}"]`)?.classList.add('playing')
+  }
+  timer = setTimeout(bad, 15000)
+  video.onplaying = good
+  video.onloadeddata = good
+  video.onerror = bad
+  const url = srcFor(s, a.p)
+  const tryPlay = () => video.play().catch(e => { if (e && e.name === 'NotAllowedError') setStatus('Tap ▶ to start', 'warn') })
+  if (nativeHLS || !(window.Hls && Hls.isSupported())){
+    video.src = url; tryPlay()
+  } else {
+    hls = new Hls({ enableWorker: true, lowLatencyMode: false, manifestLoadingTimeOut: 12000, fragLoadingTimeOut: 20000 })
+    hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal) bad() })
+    hls.on(Hls.Events.MANIFEST_PARSED, tryPlay)
+    hls.loadSource(url); hls.attachMedia(video)
+  }
+}
+
+function failed(){
+  if (!current) return
+  fails[current.id] = Date.now(); save('fails', fails)
+  if (best[current.id]){ delete best[current.id]; save('best', best) }
+  const geo = current.s.some(s => s.lb.includes('geo-blocked'))
+  setStatus(geo ? "Couldn't play. This channel only streams in its home country." : "Couldn't play. The channel may be offline right now. Try Retry, or Open in VLC.", 'bad')
+  refreshItem(current.id)
+}
+
+function step(d){
+  if (!current || !view.length) return
+  let k = view.findIndex(i => i.id === current.id)
+  k = k < 0 ? 0 : (k + d + view.length) % view.length
+  play(view[k])
+}
+function updateFavBtn(){ const on = current && favs.has(current.id); $('#bFav').textContent = on ? '★ Favorite' : '☆ Favorite' }
+
+$('#bPrev').onclick = () => step(-1)
+$('#bNext').onclick = () => step(1)
+$('#bFav').onclick = () => current && toggleFav(current.id)
+$('#bAlt').onclick = () => tries.length && attempt((tryIdx + 1) % tries.length)
+$('#bRetry').onclick = () => current && play(current)
+$('#bVlc').onclick = () => { if (!current) return; const s = current.s[tries[tryIdx]?.i || 0]; location.href = 'vlc-x-callback://x-callback-url/stream?url=' + enc(s.u) }
+$('#bCopy').onclick = async () => { if (!current) return; const s = current.s[tries[tryIdx]?.i || 0]; try { await navigator.clipboard.writeText(s.u); toast('Stream link copied') } catch { prompt('Stream link', s.u) } }
+$('#bClose').onclick = () => { token++; stopMedia(); current = null; $('#player').classList.add('hidden'); document.querySelectorAll('.ch.playing').forEach(el => el.classList.remove('playing')) }
+document.addEventListener('keydown', e => {
+  if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return
+  if (e.key === 'ArrowRight' || e.key === 'n') step(1)
+  if (e.key === 'ArrowLeft' || e.key === 'p') step(-1)
+})
+
+// ---------- Settings ----------
+$('#btnSettings').onclick = () => $('#settings').classList.toggle('hidden')
+$('#lists').value = settings.lists.join('\n')
+$('#optProxy').checked = settings.forceProxy
+$('#optHideDead').checked = settings.hideDead
+$('#optProxy').onchange = () => { settings.forceProxy = $('#optProxy').checked; save('settings', settings) }
+$('#optHideDead').onchange = () => { settings.hideDead = $('#optHideDead').checked; save('settings', settings); render() }
+$('#saveLists').onclick = async () => {
+  settings.lists = $('#lists').value.split(/\s+/).map(s => s.trim()).filter(s => /^https?:\/\//i.test(s))
+  save('settings', settings)
+  $('#setNote').textContent = 'Loading playlists…'
+  await loadMine(false); indexAll()
+  if (MINE.length){ tab = 'mine'; document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x.dataset.tab === 'mine')) }
+  render()
+}
+$('#btnRefresh').onclick = () => { toast('Refreshing channel list…'); refreshDB(true) }
+$('#btnClearDead').onclick = () => { fails = {}; save('fails', fails); render(); toast('Cleared') }
+$('#btnPing').onclick = async () => {
+  if (!PROXY){ $('#setNote').textContent = 'Open the app from your Worker address (…workers.dev) to use the proxy.'; return }
+  try { const r = await fetch(PROXY + '/ping', { cache: 'no-store' }); $('#setNote').textContent = r.ok ? '✓ ' + await r.text() + ` · app v${APP_VERSION}` : 'Worker answered ' + r.status }
+  catch { $('#setNote').textContent = "Couldn't reach the Worker." }
+}
+
+// ---------- Start ----------
+;(async () => {
+  DB = await kvGet('db')
+  await loadMine(true)
+  if (DB){ setupFilters(); indexAll(); render() }
+  else if (MINE.length){ indexAll() }
+  if (!DB || Date.now() - DB.t > 864e5) await refreshDB(false)
+  if (settings.lists.length) loadMine(false).then(() => { indexAll(); if (tab === 'mine') render() })
+  // Deep link: ?ch=<channel id>
+  const want = new URLSearchParams(location.search).get('ch')
+  if (want && byId.get(want)) play(byId.get(want))
+})()
+</script>
+</body>
+</html>
