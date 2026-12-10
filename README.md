@@ -12,6 +12,7 @@ The app is one `index.html`. A Cloudflare Worker serves it straight from this re
 - **Try another source**, **Retry**, **Open in VLC** and **Copy link** on the player.
 - **Prev / Next** to flip channels in the current list. Arrow keys work on a computer, and the lock screen's skip buttons work on iPhone.
 - **AirPlay** from the player's controls in Safari.
+- **Add a channel**: in ⚙︎ Settings, paste a name and a stream link (an `.m3u8` link works best) and tap **Add & play**. Under More options you can add a logo, a group and a referrer. Your channels show up in the **My channels** tab, are saved on your device, and can be removed in Settings.
 - **My playlists**: paste M3U links in ⚙︎ Settings. Referrer and user-agent options in the playlist (`#EXTVLCOPT`) are honored through the Worker.
 - **Deep links**: `https://<your-worker>/?ch=<channel id>` opens a channel.
 - The channel list is cached on your device and refreshes once a day, or on demand in Settings.

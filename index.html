@@ -29,7 +29,7 @@
   .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin:10px 0}
   .card h2{font-size:13px;margin:0 0 10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
   .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-  input[type=text],input[type=search],select,textarea{flex:1 1 160px;min-width:0;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:#0c0e12;color:var(--text);font-size:16px}
+  input[type=text],input[type=search],input[type=url],select,textarea{flex:1 1 160px;min-width:0;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:#0c0e12;color:var(--text);font-size:16px}
   textarea{width:100%;min-height:90px;font:14px ui-monospace,Menlo,monospace}
   select{appearance:none;-webkit-appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
          background-position:calc(100% - 16px) 52%,calc(100% - 11px) 52%;background-size:5px 5px;background-repeat:no-repeat;padding-right:28px}
@@ -96,7 +96,21 @@
 <main>
   <!-- Settings -->
   <section class="card hidden" id="settings">
-    <h2>Settings</h2>
+    <h2>Add a channel</h2>
+    <div class="row"><input type="text" id="cName" placeholder="Channel name"></div>
+    <div class="row" style="margin-top:8px"><input type="url" id="cUrl" placeholder="Stream link (https://…/stream.m3u8)" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+    <details style="margin-top:8px">
+      <summary class="note" style="cursor:pointer">More options</summary>
+      <div class="row" style="margin-top:8px"><input type="url" id="cLogo" placeholder="Logo image link (optional)" autocapitalize="off" spellcheck="false"></div>
+      <div class="row" style="margin-top:8px"><input type="text" id="cGroup" placeholder="Group, like Sports or News (optional)"></div>
+      <div class="row" style="margin-top:8px"><input type="url" id="cRef" placeholder="Referrer, if the stream needs one (optional)" autocapitalize="off" spellcheck="false"></div>
+    </details>
+    <div class="row" style="margin-top:8px">
+      <button id="cAdd">Add &amp; play</button>
+    </div>
+    <div id="customList" style="margin-top:8px"></div>
+
+    <h2 style="margin-top:20px">Settings</h2>
     <label class="f note" for="lists">My playlists — M3U links, one per line</label>
     <textarea id="lists" placeholder="https://example.com/playlist.m3u"></textarea>
     <div class="row" style="margin-top:8px">
@@ -142,7 +156,7 @@
     <button data-tab="all" class="on">All</button>
     <button data-tab="fav">★ Favorites</button>
     <button data-tab="recent">Recent</button>
-    <button data-tab="mine" class="hidden">My playlists</button>
+    <button data-tab="mine" class="hidden">My channels</button>
   </div>
   <div class="row">
     <input type="search" id="q" placeholder="Search channels" autocomplete="off" autocorrect="off" spellcheck="false">
@@ -162,7 +176,7 @@
 // ---------- Auto-update ----------
 // Bump APP_VERSION with every release. On open (and when returning to the tab) the app
 // fetches a fresh copy of itself, and reloads if the version changed.
-const APP_VERSION = '1'
+const APP_VERSION = '2'
 async function checkForUpdate(){
   try {
     const res = await fetch(location.pathname, { cache: 'reload' })
@@ -324,9 +338,31 @@ function parseM3U(text){
   return out
 }
 
+// Channels added one at a time in Settings → Add a channel (saved on this device)
+let custom = load('custom', [])   // [{ id, n, u, l, g, r }]
+let LISTED = []                   // channels from the user's M3U playlists
+const customItems = () => custom.map(c => ({ id: c.id, n: c.n, c: '', g: c.g ? [c.g] : [], l: c.l || '', mine: true, own: true,
+                                             s: [{ u: c.u, r: c.r || '', a: '', q: '', lb: [], t: '' }] }))
+function rebuildMine(){
+  const seen = new Set()
+  MINE = [...customItems(), ...LISTED].filter(i => !seen.has(i.id) && seen.add(i.id))
+  $('[data-tab=mine]').classList.toggle('hidden', !MINE.length)
+  renderCustomList()
+}
+function renderCustomList(){
+  $('#customList').innerHTML = custom.length
+    ? '<div class="note" style="margin-bottom:4px">Channels you added:</div>' + custom.map(c =>
+        `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)">
+           <div style="flex:1;min-width:0"><div style="font-weight:600;word-break:break-word">${esc(c.n)}</div>
+           <div class="note" style="word-break:break-all">${esc(c.u)}</div></div>
+           <button class="ghost" data-del="${esc(c.id)}" style="padding:6px 10px;font-size:12px">Remove</button>
+         </div>`).join('')
+    : ''
+}
+
 async function loadMine(fromCache){
-  if (!settings.lists.length){ MINE = []; $('[data-tab=mine]').classList.add('hidden'); return }
-  if (fromCache){ MINE = (await kvGet('mine')) || [] }
+  if (!settings.lists.length){ LISTED = []; rebuildMine(); return }
+  if (fromCache){ LISTED = (await kvGet('mine')) || [] }
   else {
     const all = []; const errs = []
     for (const u of settings.lists){
@@ -336,11 +372,11 @@ async function loadMine(fromCache){
       if (text == null){ errs.push(u); continue }
       all.push(...parseM3U(text))
     }
-    const seen = new Set(); MINE = all.filter(i => !seen.has(i.id) && seen.add(i.id))
-    await kvSet('mine', MINE)
-    $('#setNote').textContent = `Loaded ${MINE.length} channels from your playlists.` + (errs.length ? ` Couldn't load: ${errs.join(', ')}` : '')
+    const seen = new Set(); LISTED = all.filter(i => !seen.has(i.id) && seen.add(i.id))
+    await kvSet('mine', LISTED)
+    $('#setNote').textContent = `Loaded ${LISTED.length} channels from your playlists.` + (errs.length ? ` Couldn't load: ${errs.join(', ')}` : '')
   }
-  $('[data-tab=mine]').classList.toggle('hidden', !MINE.length)
+  rebuildMine()
 }
 
 function indexAll(){
@@ -392,7 +428,7 @@ function itemHTML(i){
   const cats = i.g.map(g => catMap.get(g) || g).slice(0, 2).join(', ')
   const q = i.s.map(s => s.q).find(Boolean)
   const geo = i.s.every(s => s.lb.includes('geo-blocked'))
-  const bits = [c ? c.flag + ' ' + c.name : (i.mine ? 'My playlist' : ''), cats].filter(Boolean).join(' · ')
+  const bits = [c ? c.flag + ' ' + c.name : (i.own ? 'Added by you' : i.mine ? 'My playlist' : ''), cats].filter(Boolean).join(' · ')
   const tags = (q ? `<span class="tag">${esc(q)}</span>` : '') +
                (geo ? '<span class="tag warn">geo-blocked</span>' : '') +
                (isDead(i.id) ? '<span class="tag bad">didn\'t play</span>' : best[i.id] ? '<span class="tag ok">works</span>' : '')
@@ -585,6 +621,34 @@ $('#saveLists').onclick = async () => {
   if (MINE.length){ tab = 'mine'; document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x.dataset.tab === 'mine')) }
   render()
 }
+$('#cAdd').onclick = () => {
+  const u = $('#cUrl').value.trim()
+  if (!/^https?:\/\/\S+$/i.test(u)){ toast('Paste a stream link that starts with http:// or https://'); return }
+  // A .m3u link is usually a whole playlist, so it goes in My playlists instead
+  if (/\.m3u(\?|$)/i.test(u)){
+    if (!settings.lists.includes(u)){ settings.lists.push(u); save('settings', settings); $('#lists').value = settings.lists.join('\n') }
+    $('#cUrl').value = ''; toast('That looks like a playlist, so it was added to My playlists')
+    $('#saveLists').click(); return
+  }
+  const c = { id: 'c:' + hash(u), n: $('#cName').value.trim() || u.split('/').filter(Boolean).pop() || 'My channel', u,
+              l: $('#cLogo').value.trim(), g: $('#cGroup').value.trim(), r: $('#cRef').value.trim() }
+  custom = [c, ...custom.filter(x => x.id !== c.id)]; save('custom', custom)
+  ;['#cName', '#cUrl', '#cLogo', '#cGroup', '#cRef'].forEach(k => $(k).value = '')
+  rebuildMine(); indexAll()
+  tab = 'mine'; document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x.dataset.tab === 'mine'))
+  $('#country').disabled = $('#cat').disabled = true
+  render(); play(byId.get(c.id)); toast('Added ' + c.n)
+}
+$('#customList').addEventListener('click', e => {
+  const b = e.target.closest('[data-del]'); if (!b) return
+  const c = custom.find(x => x.id === b.dataset.del)
+  if (!c || !confirm('Remove ' + c.n + '?')) return
+  custom = custom.filter(x => x.id !== c.id); save('custom', custom)
+  favs.delete(c.id); save('favs', [...favs])
+  rebuildMine(); indexAll()
+  if (tab === 'mine' && !MINE.length){ tab = 'all'; document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x.dataset.tab === 'all')); $('#country').disabled = $('#cat').disabled = false }
+  render()
+})
 $('#btnRefresh').onclick = () => { toast('Refreshing channel list…'); refreshDB(true) }
 $('#btnClearDead').onclick = () => { fails = {}; save('fails', fails); render(); toast('Cleared') }
 $('#btnPing').onclick = async () => {
